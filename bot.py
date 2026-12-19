@@ -248,6 +248,10 @@ async def invite_count(uid: int) -> int:
     return row["c"]
 
 
+def valid_name(name: str) -> bool:
+    return bool(name) and name.strip().lower() not in ("<none>", "none", "null", "")
+
+
 async def link_by_discord(did: int):
     return await db_one("SELECT * FROM links WHERE discord_id=?", did)
 
@@ -481,6 +485,8 @@ async def complete_link(code: str, uuid: str, name: str):
     code = code.strip().upper()
     if not re.fullmatch(r"[A-Z0-9]{6}", code) or not uuid or not name:
         return False, "Invalid code."
+    if not valid_name(name):
+        return False, "Couldn't read your username. Please try again."
     row = await db_one("SELECT * FROM codes WHERE code=?", code)
     if not row or row["expires"] < now():
         return False, "That code is invalid or has expired. Run /link on Discord again."
@@ -1385,7 +1391,7 @@ async def mc_referral(request: web.Request):
     me = await link_by_uuid(str(d.get("uuid", "")))
     if not me:
         return txt(False, "You must link your account first. Run /link on Discord.")
-    if str(d.get("name", "")) and d.get("name") != me["name"]:
+    if valid_name(str(d.get("name", ""))) and d.get("name") != me["name"]:
         await db_run("UPDATE links SET name=? WHERE uuid=?", str(d["name"]), me["uuid"])
     good, msg = await process_referral(me["discord_id"], str(d.get("target", "")))
     return txt(good, msg)
@@ -1398,6 +1404,12 @@ async def mc_heartbeat(request: web.Request):
     await kv_set("hb_ts", str(now()))
     await kv_set("hb_players", str(int(float(d.get("online", 0) or 0))))
     await kv_set("hb_max", str(int(float(d.get("max", 0) or 0))))
+    # players=uuid,name;uuid,name;  -> keep linked usernames correct
+    for entry in str(d.get("players", "")).split(";"):
+        uuid, _, name = entry.partition(",")
+        uuid, name = uuid.strip().lower(), name.strip()
+        if uuid and valid_name(name):
+            await db_run("UPDATE links SET name=? WHERE uuid=? AND name<>?", name, uuid, name)
     return txt(True, "ok")
 
 
