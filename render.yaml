@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: glowvanilla
+    runtime: python
+    plan: starter          # bots need an always-on instance (free tier sleeps)
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    healthCheckPath: /health
+    disk:                  # keeps the database across deploys
+      name: glow-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DB_PATH
+        value: /data/glowvanilla.db
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: GUILD_ID
+        sync: false
+      - key: API_KEY
+        sync: false
+      - key: LOG_CHANNEL_ID
+        sync: false
